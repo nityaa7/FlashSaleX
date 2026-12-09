@@ -5,6 +5,7 @@ import com.flashsalex.inventory.domain.InventoryItem;
 import com.flashsalex.inventory.repository.InventoryItemRepository;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +23,8 @@ public class InventoryService {
     public InventoryService(
             InventoryItemRepository repository,
             StringRedisTemplate redis,
-            DefaultRedisScript<List> reserveStockScript,
-            DefaultRedisScript<List> releaseStockScript) {
+            @Qualifier("reserveStockScript") DefaultRedisScript<List> reserveStockScript,
+            @Qualifier("releaseStockScript") DefaultRedisScript<List> releaseStockScript) {
         this.repository = repository;
         this.redis = redis;
         this.reserveStockScript = reserveStockScript;
@@ -92,6 +93,9 @@ public class InventoryService {
         int remaining = Integer.parseInt(String.valueOf(result.get(1)));
         if (status == -1) {
             throw new InventoryNotFoundException("Reservation was not found");
+        }
+        if (status == -2) {
+            throw new IllegalStateException("Stored reservation quantity is invalid");
         }
         return Map.of(
                 "productId", productId,
