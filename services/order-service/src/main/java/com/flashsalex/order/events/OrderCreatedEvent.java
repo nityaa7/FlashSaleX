@@ -9,5 +9,6 @@ public record OrderCreatedEvent(
         UUID customerId,
         UUID productId,
         int quantity,
+        String idempotencyKey,
         Instant occurredAt
 ) {}
