@@ -28,14 +28,22 @@ public class OrderApplicationService {
 
     @Transactional
     public CustomerOrder create(CreateOrderRequest request, String idempotencyKey) {
-        // Persisting the key in a dedicated table and enforcing uniqueness is added
-        // with the next reliability slice; this API validates and propagates it now.
+        CustomerOrder existing = orders.findByIdempotencyKey(idempotencyKey).orElse(null);
+        if (existing != null) {
+            if (!existing.getCustomerId().equals(request.customerId())
+                    || !existing.getProductId().equals(request.productId())
+                    || existing.getQuantity() != request.quantity()) {
+                throw new IllegalArgumentException("Idempotency-Key was already used for a different order");
+            }
+            return existing;
+        }
+
         CustomerOrder order = orders.save(new CustomerOrder(
-                request.customerId(), request.productId(), request.quantity()));
+                request.customerId(), request.productId(), request.quantity(), idempotencyKey));
 
         OrderCreatedEvent event = new OrderCreatedEvent(
                 UUID.randomUUID(), order.getId(), order.getCustomerId(), order.getProductId(),
-                order.getQuantity(), Instant.now());
+                order.getQuantity(), idempotencyKey, Instant.now());
 
         try {
             outbox.save(new OutboxEvent("ORDER", order.getId().toString(),
