@@ -1,0 +1,37 @@
+# Java / Maven
+target/
+**/target/
+*.class
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node
+node_modules/
+dist/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test / performance outputs
+jmeter/results/
+load-testing/results/
+*.jtl
+
+# Logs
+*.log
+logs/
