@@ -1,6 +1,7 @@
 package com.flashsalex.payment.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
 import com.flashsalex.payment.domain.Payment;
 import com.flashsalex.payment.domain.PaymentOutboxEvent;
 import com.flashsalex.payment.domain.ProcessedEvent;
@@ -48,7 +49,7 @@ public class OrderCreatedConsumer {
 
         Payment payment = payments.save(processor.process(event));
         PaymentCompletedEvent completed = new PaymentCompletedEvent(
-                event.eventId(), event.orderId(),
+                UUID.randomUUID(), event.orderId(),
                 payment.getStatus().name().equals("SUCCEEDED"),
                 payment.getPaymentReference());
 
