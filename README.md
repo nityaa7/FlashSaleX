@@ -2,117 +2,130 @@
 
 **High-Concurrency Distributed Inventory & Order Engine**
 
-FlashSaleX is a learning project that demonstrates how to design and test a flash-sale workflow where many customers compete for limited inventory.
+FlashSaleX is a portfolio project that demonstrates a flash-sale checkout workflow where many customers compete for limited inventory. It is a local demo and learning system, not a production payment platform.
 
 ## Technology stack
 
-- Java 21, Spring Boot 3, Maven
+- Java 21, Spring Boot 3.4.5, Maven
 - Spring Cloud Gateway
-- Apache Kafka
-- Redis (Lua scripts for atomic stock reservation)
-- PostgreSQL
-- React + Vite
+- Apache Kafka (event-driven order/payment workflow)
+- Redis Lua scripts (atomic inventory reservation and release)
+- PostgreSQL (orders, payments, outbox/inbox records)
+- React 19, Vite 6
 - Docker Compose
-- JUnit 5, Mockito, Testcontainers, Apache JMeter
+- JUnit 5, Mockito, Apache JMeter
 
-## Architecture (target)
+## Architecture
 
 ```text
 React storefront
       |
-API Gateway
+API Gateway (:8080)
       |
-  +---+-------------------+
-  |           |           |
-Product   Inventory      Order ---- Payment
-Service    Service       Service    Service
-  |           |             |          |
-Postgres    Redis        Postgres   Postgres
-                \          /
-                 Kafka events
+      +------ Inventory Service (:8081) ---- Redis
+      |                |
+      |             PostgreSQL
+      |
+      +------ Order Service (:8082) -------- PostgreSQL
+      |                |
+      |              Kafka
+      |                |
+      +------ Payment Service (:8083) ------ PostgreSQL
+                       |
+                 PaymentCompleted
+                       |
+                 Order Service
+                       |
+              Inventory compensation
 ```
 
-Services will be independently deployable. Kafka consumers will be idempotent, and order workflows will use explicit state transitions and compensating actions. Redis is used for fast reservation decisions; PostgreSQL remains the durable system of record.
+The browser reserves stock with the Inventory Service, then submits an order with the same idempotency key. The Order Service persists the order and an `OrderCreated` outbox event in one database transaction. The Payment Service consumes that event, records a payment and a `PaymentCompleted` outbox event, and the Order Service consumes the result. Failed payment triggers an idempotent inventory release.
 
-## Repository status
+## Local prerequisites
 
-This repository is being built incrementally. The initial commit establishes project conventions and local infrastructure. Features and performance claims will only be marked complete after implementation and tests.
-
-## Prerequisites
-
-- JDK 21
-- Docker Desktop with Docker Compose
+- Docker Desktop with Docker Compose v2
 - Git
-- Node.js LTS (for the React client, added in a later phase)
-- IntelliJ IDEA or VS Code
+- JDK 21 and Maven (optional for running services outside Docker)
+- Node.js 22 (optional for running the frontend outside Docker)
+- Apache JMeter 5.6.3+ (only for load testing)
 
-## Local infrastructure
+## Run the full demo
 
-1. Copy `.env.example` to `.env`.
-2. Start infrastructure:
+From the repository root:
 
-   ```bash
-   docker compose up -d
-   ```
+```bash
+docker compose up --build
+```
 
-3. Check containers:
+Then open:
 
-   ```bash
-   docker compose ps
-   ```
+- Storefront: http://localhost:3000
+- API Gateway health: http://localhost:8080/actuator/health
+- Inventory health: http://localhost:8081/actuator/health
+- Order health: http://localhost:8082/actuator/health
+- Payment health: http://localhost:8083/actuator/health
 
-4. Stop infrastructure:
+The demo catalogue and initial Redis stock counters are seeded when Inventory Service starts; existing Redis stock values are not overwritten by the seed initializer.
 
-   ```bash
-   docker compose down
-   ```
+Stop the stack:
 
-PostgreSQL is exposed on port 5432, Redis on 6379, and Kafka on 9092. Do not use the example credentials outside local development.
+```bash
+docker compose down
+```
 
-## Planned implementation milestones
+Add `-v` only if you intentionally want to delete the local PostgreSQL, Redis, and Kafka volumes.
 
-1. Local development environment and infrastructure
-2. Product and inventory APIs
-3. Order Service with PostgreSQL transactional outbox and Kafka event publishing
-4. Payment Service with durable event deduplication and payment-outcome outbox
-5. Payment event consumption and bounded retry/DLT handling
-5. Atomic Redis Lua stock reservation and expiry/release handling
-6. Payment simulator, Saga compensation and durable idempotency/inbox handling
-7. React flash-sale storefront
-8. Observability, integration tests and JMeter load tests
-9. Performance analysis and deployment documentation
+Default Compose credentials are for local development only. Do not expose this stack publicly with the example credentials.
 
-## Engineering guarantees and caveats
+## Service endpoints
 
-- A Redis Lua script can make the reservation operation atomic within Redis; it does not by itself create a distributed transaction with PostgreSQL.
-- Kafka delivery and database writes require idempotent consumers and an outbox/inbox strategy to handle retries and process crashes.
-- Distributed locks will only be introduced where a concrete correctness requirement exists; stock correctness should primarily come from atomic operations and well-defined state transitions.
-- p95 latency and throughput targets will be reported only with reproducible JMeter scenarios, environment details and measured results.
+| Service | Endpoint | Purpose |
+|---|---|---|
+| Inventory | `PUT /api/v1/inventory/{productId}` | Set initial stock |
+| Inventory | `POST /api/v1/inventory/{productId}/reservations` | Reserve stock with `Idempotency-Key` |
+| Inventory | `POST /api/v1/inventory/{productId}/reservations/{key}/release` | Release a reservation |
+| Orders | `POST /api/v1/orders` | Create/replay an order with `Idempotency-Key` |
+| Orders | `GET /api/v1/orders/{orderId}` | Retrieve order status |
+| Payments | `GET /api/v1/payments/orders/{orderId}` | Retrieve simulated payment |
 
-## License
+## Tests and CI
 
-MIT (to be added with the first public release).
+Each Java service has its own Maven project under `services/`. Run a service's tests with:
 
+```bash
+mvn -B -f services/inventory-service/pom.xml verify
+mvn -B -f services/order-service/pom.xml verify
+mvn -B -f services/payment-service/pom.xml verify
+mvn -B -f services/api-gateway/pom.xml verify
+```
 
-## Run the local demo stack
+Build the frontend with:
 
-The demo catalogue and initial Redis stock counters are seeded automatically when Inventory Service starts (only missing counters are initialized).
+```bash
+cd frontend/flashsalex-ui
+npm install
+npm run build
+```
 
-1. Install Docker Desktop and ensure its engine is running.
-2. From the repository root, run:
+The GitHub Actions workflow is configured to run Java verification, the frontend build, and Docker Compose configuration validation on pushes and pull requests to `main`. A configured workflow is not proof that a run has passed; check the Actions tab for the latest results.
 
-   ```bash
-   docker compose up --build
-   ```
+## Load testing
 
-3. Open the storefront at [http://localhost:3000](http://localhost:3000).
-4. API Gateway health: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health).
-5. Inventory Service health: [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health).
-6. Order Service health: [http://localhost:8082/actuator/health](http://localhost:8082/actuator/health).
-7. Payment Service health: [http://localhost:8083/actuator/health](http://localhost:8083/actuator/health).
+The JMeter plan at `load-testing/jmeter/flashsalex-concurrency.jmx` currently targets concurrent inventory reservations through the API Gateway. Follow the instructions in [load-testing/README.md](load-testing/README.md). It does not yet benchmark the full order/payment workflow.
 
-Stop the stack with `docker compose down`. Add `-v` only if you intentionally want to delete local database, Redis and Kafka volumes.
+Do not publish throughput, latency, or no-oversell claims until the load test has actually run and the resulting inventory state has been reconciled.
 
-### Current implementation limitations
+## Current limitations
 
-This repository is an active engineering project, not yet a production-ready commerce platform. In particular, the current browser demo calls inventory reservation and order creation as separate requests; a failure between those requests needs a compensating release workflow. The order service currently accepts an idempotency header but does not yet persist/enforce it. The payment service has a durable event inbox, but concurrent duplicate deliveries and outbox publisher coordination still need hardening. The JMeter plan covers inventory reservations only. Run compilation, integration tests and end-to-end tests before describing the system as verified.
+- The payment processor is a deterministic local simulator: quantities up to 10 succeed and quantities above 10 fail. No real payment provider is integrated.
+- The JMeter plan covers the inventory reservation endpoint, not the full Saga.
+- The order consumer currently performs the inventory release HTTP call while processing the payment event; the release endpoint is idempotent, but a durable compensation outbox would be a stronger production design.
+- Outbox publishers are at-least-once and still need concurrency-safe row claiming and operational monitoring.
+- Automated unit tests have been added, but build/test results and full Docker end-to-end execution must be confirmed before calling the project verified.
+- This is not production-ready: authentication, authorization, secrets management, schema migrations, observability, and production payment integration are outside the current demo scope.
+
+## Engineering notes
+
+- Redis Lua scripts make stock reservation/release atomic within Redis; they do not create a distributed transaction across Redis, PostgreSQL, and Kafka.
+- PostgreSQL is the durable record for orders and payments; outbox/inbox records support retry-safe event processing.
+- Performance claims must include reproducible test configuration, environment details, raw JMeter results, and final stock reconciliation.
