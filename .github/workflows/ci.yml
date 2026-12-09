@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   java-services:
+    name: Verify ${{ matrix.service }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -20,18 +25,17 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build ${{ matrix.service }}
+      - name: Build and test
         run: mvn -B -f services/${{ matrix.service }}/pom.xml verify
 
   frontend:
+    name: Build React frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/flashsalex-ui/package.json
       - name: Install dependencies
         working-directory: frontend/flashsalex-ui
         run: npm install
@@ -40,6 +44,7 @@ jobs:
         run: npm run build
 
   compose-validation:
+    name: Validate Docker Compose
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
