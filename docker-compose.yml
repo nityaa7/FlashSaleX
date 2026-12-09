@@ -15,8 +15,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    networks:
-      - flashsalex
+    networks: [flashsalex]
 
   redis:
     image: redis:7-alpine
@@ -24,15 +23,13 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
+    volumes: [redis_data:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
-    networks:
-      - flashsalex
+    networks: [flashsalex]
 
   kafka:
     image: apache/kafka:3.9.0
@@ -51,10 +48,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-    volumes:
-      - kafka_data:/var/lib/kafka/data
-    networks:
-      - flashsalex
+    volumes: [kafka_data:/var/lib/kafka/data]
+    networks: [flashsalex]
 
   inventory-service:
     build:
@@ -67,15 +62,27 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-flashsalex_local_password}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-    ports:
-      - "8081:8081"
+    ports: ["8081:8081"]
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - flashsalex
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [flashsalex]
+
+  order-service:
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
+    container_name: flashsalex-order-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-flashsalex}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-flashsalex}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-flashsalex_local_password}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports: ["8082:8082"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_started}
+    networks: [flashsalex]
 
 volumes:
   postgres_data:
