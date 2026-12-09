@@ -18,6 +18,8 @@ public class CustomerOrder {
     private UUID productId;
     @Column(nullable = false)
     private int quantity;
+    @Column(nullable = false, unique = true, length = 128)
+    private String idempotencyKey;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private OrderStatus status;
@@ -30,11 +32,12 @@ public class CustomerOrder {
 
     protected CustomerOrder() {}
 
-    public CustomerOrder(UUID customerId, UUID productId, int quantity) {
+    public CustomerOrder(UUID customerId, UUID productId, int quantity, String idempotencyKey) {
         this.id = UUID.randomUUID();
         this.customerId = customerId;
         this.productId = productId;
         this.quantity = quantity;
+        this.idempotencyKey = idempotencyKey;
         this.status = OrderStatus.PENDING_PAYMENT;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
@@ -58,6 +61,7 @@ public class CustomerOrder {
     public UUID getCustomerId() { return customerId; }
     public UUID getProductId() { return productId; }
     public int getQuantity() { return quantity; }
+    public String getIdempotencyKey() { return idempotencyKey; }
     public OrderStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
