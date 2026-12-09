@@ -1,6 +1,7 @@
 package com.flashsalex.inventory.api;
 
 import com.flashsalex.inventory.service.InsufficientStockException;
+import com.flashsalex.inventory.service.IdempotencyConflictException;
 import com.flashsalex.inventory.service.InventoryNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
