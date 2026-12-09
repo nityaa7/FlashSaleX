@@ -23,6 +23,12 @@ public class ApiExceptionHandler {
         return Map.of("error", "INSUFFICIENT_STOCK", "message", ex.getMessage());
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> idempotencyConflict(IdempotencyConflictException ex) {
+        return Map.of("error", "IDEMPOTENCY_KEY_CONFLICT", "message", ex.getMessage());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> badRequest(RuntimeException ex) {
