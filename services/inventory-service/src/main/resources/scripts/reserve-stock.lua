@@ -9,6 +9,10 @@ end
 
 local previous = redis.call("GET", KEYS[2])
 if previous then
+    local previousQuantity, previousRemaining = string.match(previous, "^(%d+)|(%d+)$")
+    if tonumber(previousQuantity) ~= quantity then
+        return {-2, "0"}
+    end
     return {2, previous}
 end
 
@@ -23,5 +27,5 @@ if not stock or stock < quantity then
 end
 
 local remaining = redis.call("DECRBY", KEYS[1], quantity)
-redis.call("SET", KEYS[2], tostring(remaining), "EX", ttlSeconds)
+redis.call("SET", KEYS[2], tostring(quantity) .. "|" .. tostring(remaining), "EX", ttlSeconds)
 return {1, tostring(remaining)}
