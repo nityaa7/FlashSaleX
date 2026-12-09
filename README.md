@@ -73,12 +73,13 @@ PostgreSQL is exposed on port 5432, Redis on 6379, and Kafka on 9092. Do not use
 
 1. Local development environment and infrastructure
 2. Product and inventory APIs
-3. Atomic Redis Lua stock reservation and expiry/release handling
-4. Order workflow and Kafka events
-5. Payment simulator, Saga compensation, retries and DLQ
-6. React flash-sale storefront
-7. Observability, integration tests and JMeter load tests
-8. Performance analysis and deployment documentation
+3. Order Service with PostgreSQL transactional outbox and Kafka event publishing
+4. Payment event consumption and bounded retry/DLT handling
+5. Atomic Redis Lua stock reservation and expiry/release handling
+6. Payment simulator, Saga compensation and durable idempotency/inbox handling
+7. React flash-sale storefront
+8. Observability, integration tests and JMeter load tests
+9. Performance analysis and deployment documentation
 
 ## Engineering guarantees and caveats
 
