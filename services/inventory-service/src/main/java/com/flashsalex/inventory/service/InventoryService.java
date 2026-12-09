@@ -1,0 +1,80 @@
+package com.flashsalex.inventory.service;
+
+import com.flashsalex.inventory.api.dto.ReservationResponse;
+import com.flashsalex.inventory.domain.InventoryItem;
+import com.flashsalex.inventory.repository.InventoryItemRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class InventoryService {
+    private final InventoryItemRepository repository;
+    private final StringRedisTemplate redis;
+    private final DefaultRedisScript<List> reserveStockScript;
+
+    public InventoryService(
+            InventoryItemRepository repository,
+            StringRedisTemplate redis,
+            DefaultRedisScript<List> reserveStockScript) {
+        this.repository = repository;
+        this.redis = redis;
+        this.reserveStockScript = reserveStockScript;
+    }
+
+    @Transactional
+    public int setInitialStock(UUID productId, int initialStock) {
+        InventoryItem item = repository.findById(productId)
+                .orElseGet(() -> new InventoryItem(productId, initialStock));
+        item.changeInitialStock(initialStock);
+        repository.save(item);
+
+        // Redis is the fast reservation counter. The database stores the configured
+        // starting quantity; durable reservation accounting is added in a later phase.
+        redis.opsForValue().set(stockKey(productId), Integer.toString(initialStock));
+        return initialStock;
+    }
+
+    public ReservationResponse reserve(UUID productId, int quantity, String idempotencyKey) {
+        String stockKey = stockKey(productId);
+        String requestKey = reservationKey(productId, idempotencyKey);
+
+        List<?> result = redis.execute(
+                reserveStockScript,
+                List.of(stockKey, requestKey),
+                Integer.toString(quantity),
+                "24"
+        );
+
+        if (result == null || result.size() < 2) {
+            throw new IllegalStateException("Redis returned an invalid reservation result");
+        }
+
+        long status = ((Number) result.get(0)).longValue();
+        String value = String.valueOf(result.get(1));
+
+        if (status == -1) {
+            throw new InventoryNotFoundException("No active inventory for product " + productId);
+        }
+        if (status == 0) {
+            throw new InsufficientStockException("Insufficient stock for product " + productId);
+        }
+
+        boolean duplicate = status == 2;
+        int remaining = Integer.parseInt(value);
+        return new ReservationResponse(productId, quantity, remaining,
+                duplicate ? "ALREADY_RESERVED" : "RESERVED", duplicate);
+    }
+
+    private String stockKey(UUID productId) {
+        return "flashsalex:{" + productId + "}:stock";
+    }
+
+    private String reservationKey(UUID productId, String idempotencyKey) {
+        return "flashsalex:{" + productId + "}:reservation:" + idempotencyKey;
+    }
+}
