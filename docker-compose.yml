@@ -51,6 +51,31 @@ services:
     volumes: [kafka_data:/var/lib/kafka/data]
     networks: [flashsalex]
 
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: flashsalex-api-gateway
+    environment:
+      INVENTORY_SERVICE_URL: http://inventory-service:8081
+      ORDER_SERVICE_URL: http://order-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+    ports: ["8080:8080"]
+    depends_on:
+      - inventory-service
+      - order-service
+      - payment-service
+    networks: [flashsalex]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/flashsalex-ui/Dockerfile
+    container_name: flashsalex-frontend
+    ports: ["3000:80"]
+    depends_on: [api-gateway]
+    networks: [flashsalex]
+
   inventory-service:
     build:
       context: .
