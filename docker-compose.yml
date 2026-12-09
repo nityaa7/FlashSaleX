@@ -50,6 +50,12 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     volumes: [kafka_data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
     networks: [flashsalex]
 
   api-gateway:
@@ -108,7 +114,7 @@ services:
     ports: ["8082:8082"]
     depends_on:
       postgres: {condition: service_healthy}
-      kafka: {condition: service_started}
+      kafka: {condition: service_healthy}
     networks: [flashsalex]
 
   payment-service:
@@ -124,7 +130,7 @@ services:
     ports: ["8083:8083"]
     depends_on:
       postgres: {condition: service_healthy}
-      kafka: {condition: service_started}
+      kafka: {condition: service_healthy}
     networks: [flashsalex]
 
 volumes:
