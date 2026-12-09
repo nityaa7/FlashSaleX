@@ -32,20 +32,15 @@ public class InventoryService {
                 .orElseGet(() -> new InventoryItem(productId, initialStock));
         item.changeInitialStock(initialStock);
         repository.save(item);
-
-        // Redis is the fast reservation counter. The database stores the configured
-        // starting quantity; durable reservation accounting is added in a later phase.
+        // Redis is the live counter in this first implementation slice.
         redis.opsForValue().set(stockKey(productId), Integer.toString(initialStock));
         return initialStock;
     }
 
     public ReservationResponse reserve(UUID productId, int quantity, String idempotencyKey) {
-        String stockKey = stockKey(productId);
-        String requestKey = reservationKey(productId, idempotencyKey);
-
         List<?> result = redis.execute(
                 reserveStockScript,
-                List.of(stockKey, requestKey),
+                List.of(stockKey(productId), reservationKey(productId, idempotencyKey)),
                 Integer.toString(quantity),
                 "24"
         );
@@ -63,9 +58,16 @@ public class InventoryService {
         if (status == 0) {
             throw new InsufficientStockException("Insufficient stock for product " + productId);
         }
+        if (status == -2) {
+            throw new IdempotencyConflictException(
+                    "This Idempotency-Key was already used with a different quantity");
+        }
 
         boolean duplicate = status == 2;
-        int remaining = Integer.parseInt(value);
+        int remaining = duplicate
+                ? Integer.parseInt(value.substring(value.indexOf('|') + 1))
+                : Integer.parseInt(value);
+
         return new ReservationResponse(productId, quantity, remaining,
                 duplicate ? "ALREADY_RESERVED" : "RESERVED", duplicate);
     }
