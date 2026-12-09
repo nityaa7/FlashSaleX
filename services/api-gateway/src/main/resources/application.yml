@@ -6,6 +6,14 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+            allowedMethods: [GET, POST, PUT, DELETE, OPTIONS]
+            allowedHeaders: '*'
+            allowCredentials: true
+      
       routes:
         - id: inventory-service
           uri: ${INVENTORY_SERVICE_URL:http://localhost:8081}
