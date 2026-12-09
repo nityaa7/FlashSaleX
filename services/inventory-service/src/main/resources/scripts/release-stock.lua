@@ -5,17 +5,23 @@ if not stock then
   return {-1, 0}
 end
 
+-- Check the marker before the reservation record. A successful release can
+-- outlive the original reservation key, and retries must still be idempotent.
+if redis.call('EXISTS', KEYS[3]) == 1 then
+  return {2, tonumber(stock)}
+end
+
 local reservation = redis.call('GET', KEYS[2])
 if not reservation then
   return {-1, tonumber(stock)}
 end
 
-if redis.call('EXISTS', KEYS[3]) == 1 then
-  return {2, tonumber(stock)}
+local separator = string.find(reservation, '|', 1, true)
+if not separator then
+  return {-2, tonumber(stock)}
 end
 
-local separator = string.find(reservation, '|', 1, true)
-local quantity = tonumber(string.sub(reservation, 1, separator and separator - 1 or -1))
+local quantity = tonumber(string.sub(reservation, 1, separator - 1))
 if not quantity or quantity <= 0 then
   return {-2, tonumber(stock)}
 end
