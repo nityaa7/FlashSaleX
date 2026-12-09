@@ -35,10 +35,22 @@ public class InventoryController {
             @PathVariable UUID productId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody ReserveStockRequest request) {
-        if (idempotencyKey.isBlank() || idempotencyKey.length() > 128
-                || !idempotencyKey.matches("[A-Za-z0-9._:-]+")) {
-            throw new IllegalArgumentException("Idempotency-Key must be 1-128 safe characters");
-        }
+        validateKey(idempotencyKey);
         return inventoryService.reserve(productId, request.quantity(), idempotencyKey);
+    }
+
+    @PostMapping("/{productId}/reservations/{idempotencyKey}/release")
+    public Map<String, Object> release(
+            @PathVariable UUID productId,
+            @PathVariable String idempotencyKey) {
+        validateKey(idempotencyKey);
+        return inventoryService.release(productId, idempotencyKey);
+    }
+
+    private void validateKey(String key) {
+        if (key == null || key.isBlank() || key.length() > 128
+                || !key.matches("[A-Za-z0-9._:-]+")) {
+            throw new IllegalArgumentException("Idempotency key must be 1-128 safe characters");
+        }
     }
 }
