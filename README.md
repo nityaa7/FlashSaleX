@@ -92,3 +92,27 @@ PostgreSQL is exposed on port 5432, Redis on 6379, and Kafka on 9092. Do not use
 ## License
 
 MIT (to be added with the first public release).
+
+
+## Run the local demo stack
+
+The demo catalogue and initial Redis stock counters are seeded automatically when Inventory Service starts (only missing counters are initialized).
+
+1. Install Docker Desktop and ensure its engine is running.
+2. From the repository root, run:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open the storefront at [http://localhost:3000](http://localhost:3000).
+4. API Gateway health: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health).
+5. Inventory Service health: [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health).
+6. Order Service health: [http://localhost:8082/actuator/health](http://localhost:8082/actuator/health).
+7. Payment Service health: [http://localhost:8083/actuator/health](http://localhost:8083/actuator/health).
+
+Stop the stack with `docker compose down`. Add `-v` only if you intentionally want to delete local database, Redis and Kafka volumes.
+
+### Current implementation limitations
+
+This repository is an active engineering project, not yet a production-ready commerce platform. In particular, the current browser demo calls inventory reservation and order creation as separate requests; a failure between those requests needs a compensating release workflow. The order service currently accepts an idempotency header but does not yet persist/enforce it. The payment service has a durable event inbox, but concurrent duplicate deliveries and outbox publisher coordination still need hardening. The JMeter plan covers inventory reservations only. Run compilation, integration tests and end-to-end tests before describing the system as verified.
