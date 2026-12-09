@@ -28,23 +28,39 @@ export default function App() {
     const customerId = localStorage.getItem('flashsalex-customer') || crypto.randomUUID();
     localStorage.setItem('flashsalex-customer', customerId);
     const idempotencyKey = crypto.randomUUID();
+    let reservationCreated = false;
     try {
       const reservation = await fetch(`${API}/api/v1/inventory/${product.id}/reservations`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({ quantity: 1 })
       });
       if (!reservation.ok) throw new Error((await reservation.json()).message || 'Reservation failed');
+      reservationCreated = true;
+
       const order = await fetch(`${API}/api/v1/orders`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({ customerId, productId: product.id, quantity: 1 })
       });
-      if (!order.ok) throw new Error((await order.json()).message || 'Order could not be created');
+      if (!order.ok) {
+        const errorBody = await order.json().catch(() => ({}));
+        throw new Error(errorBody.message || 'Order could not be created');
+      }
       const result = await order.json();
       setNotice(`Order ${result.orderId} created. Payment status: pending.`);
       setApiState('Connected to API');
       setProducts(current => current.map(p => p.id === product.id ? { ...p, stock: Math.max(0, p.stock - 1) } : p));
     } catch (e) {
-      setNotice(`${e.message}. Showing demo catalogue; start the backend stack to place a real order.`);
+      if (reservationCreated) {
+        try {
+          const release = await fetch(`${API}/api/v1/inventory/${product.id}/reservations/${idempotencyKey}/release`, { method: 'POST' });
+          if (!release.ok) throw new Error('Release endpoint returned an error');
+          setNotice(`Order creation failed; reserved stock was released. ${e.message}`);
+        } catch {
+          setNotice(`Order creation failed and automatic stock release could not be confirmed. Please retry safely. ${e.message}`);
+        }
+      } else {
+        setNotice(`${e.message}. Showing demo catalogue; start the backend stack to place a real order.`);
+      }
     } finally { setBusy(''); }
   }
 
