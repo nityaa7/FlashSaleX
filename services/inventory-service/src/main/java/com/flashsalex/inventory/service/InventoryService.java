@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -16,14 +17,17 @@ public class InventoryService {
     private final InventoryItemRepository repository;
     private final StringRedisTemplate redis;
     private final DefaultRedisScript<List> reserveStockScript;
+    private final DefaultRedisScript<List> releaseStockScript;
 
     public InventoryService(
             InventoryItemRepository repository,
             StringRedisTemplate redis,
-            DefaultRedisScript<List> reserveStockScript) {
+            DefaultRedisScript<List> reserveStockScript,
+            DefaultRedisScript<List> releaseStockScript) {
         this.repository = repository;
         this.redis = redis;
         this.reserveStockScript = reserveStockScript;
+        this.releaseStockScript = releaseStockScript;
     }
 
     @Transactional
@@ -32,7 +36,6 @@ public class InventoryService {
                 .orElseGet(() -> new InventoryItem(productId, initialStock));
         item.changeInitialStock(initialStock);
         repository.save(item);
-        // Redis is the live counter in this first implementation slice.
         redis.opsForValue().set(stockKey(productId), Integer.toString(initialStock));
         return initialStock;
     }
@@ -72,11 +75,41 @@ public class InventoryService {
                 duplicate ? "ALREADY_RESERVED" : "RESERVED", duplicate);
     }
 
+    public Map<String, Object> release(UUID productId, String idempotencyKey) {
+        List<?> result = redis.execute(
+                releaseStockScript,
+                List.of(stockKey(productId),
+                        reservationKey(productId, idempotencyKey),
+                        releaseKey(productId, idempotencyKey)),
+                "24"
+        );
+
+        if (result == null || result.size() < 2) {
+            throw new IllegalStateException("Redis returned an invalid release result");
+        }
+
+        long status = ((Number) result.get(0)).longValue();
+        int remaining = Integer.parseInt(String.valueOf(result.get(1)));
+        if (status == -1) {
+            throw new InventoryNotFoundException("Reservation was not found");
+        }
+        return Map.of(
+                "productId", productId,
+                "remainingStock", remaining,
+                "status", status == 2 ? "ALREADY_RELEASED" : "RELEASED",
+                "duplicate", status == 2
+        );
+    }
+
     private String stockKey(UUID productId) {
         return "flashsalex:{" + productId + "}:stock";
     }
 
     private String reservationKey(UUID productId, String idempotencyKey) {
         return "flashsalex:{" + productId + "}:reservation:" + idempotencyKey;
+    }
+
+    private String releaseKey(UUID productId, String idempotencyKey) {
+        return "flashsalex:{" + productId + "}:released:" + idempotencyKey;
     }
 }
