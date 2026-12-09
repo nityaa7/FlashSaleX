@@ -1,0 +1,46 @@
+package com.flashsalex.payment.domain;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "payment_outbox_events", indexes = {
+        @Index(name = "idx_payment_outbox_published_created", columnList = "published,createdAt")
+})
+public class PaymentOutboxEvent {
+    @Id
+    private UUID id;
+    @Column(nullable = false, length = 120)
+    private String aggregateId;
+    @Column(nullable = false, length = 160)
+    private String eventType;
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String payload;
+    @Column(nullable = false)
+    private boolean published;
+    @Column(nullable = false)
+    private Instant createdAt;
+    private Instant publishedAt;
+
+    protected PaymentOutboxEvent() {}
+
+    public PaymentOutboxEvent(String aggregateId, String eventType, String payload) {
+        this.id = UUID.randomUUID();
+        this.aggregateId = aggregateId;
+        this.eventType = eventType;
+        this.payload = payload;
+        this.published = false;
+        this.createdAt = Instant.now();
+    }
+
+    public void markPublished() {
+        this.published = true;
+        this.publishedAt = Instant.now();
+    }
+    public UUID getId() { return id; }
+    public String getAggregateId() { return aggregateId; }
+    public String getEventType() { return eventType; }
+    public String getPayload() { return payload; }
+    public boolean isPublished() { return published; }
+}
